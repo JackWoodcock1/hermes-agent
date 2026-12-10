@@ -1575,11 +1575,15 @@ class StoreHolder:
 
     def list_meta_prefix(self, prefix: str) -> list[tuple[str, str]]:
         """``[(key, value), ...]`` for state_meta keys starting with the literal
-        ``prefix`` (LIKE wildcards escaped) — e.g. ``loop:<session_id>`` rows."""
+        ``prefix`` — e.g. ``loop:<session_id>`` rows. Uses a half-open range scan
+        ``key >= prefix AND key < next_prefix`` so SQLite seeks the PRIMARY KEY
+        B-tree instead of full-scanning ``state_meta`` (``LIKE ... ESCAPE`` cannot
+        use the index under default case-insensitive LIKE)."""
         if not prefix:
             return []
+        upper = prefix[:-1] + chr(ord(prefix[-1]) + 1)
         rows = self._read_all(
-            "SELECT key, value FROM state_meta WHERE key LIKE ? ESCAPE '\\'", (_escape_like(prefix) + "%",),
+            "SELECT key, value FROM state_meta WHERE key >= ? AND key < ?", (prefix, upper),
         )
         return [(row[0], row[1]) for row in rows]
 
